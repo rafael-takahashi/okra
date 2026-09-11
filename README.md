@@ -1,13 +1,14 @@
 # okra
 
-Select Japanese text anywhere on a Wayland (Hyprland) screen → it's OCR'd and on
+Select Japanese text anywhere on a Wayland screen → it's OCR'd and on
 your clipboard ~1 s later. Built for game text: outlines, shadows, textured
 dialogue boxes, small UI text, vertical text.
 
 ## Install
 
 Needs `grim`, `slurp`, `wl-clipboard`, `libnotify`; optional `zenity` (popup) and
-`tesseract-data-jpn` (comparison only).
+`tesseract-data-jpn` (comparison only). Capture goes through `grim`/`slurp`, so
+okra works on wlroots-based compositors (Sway, Hyprland, river, Wayfire, …).
 
 ```sh
 python -m venv .venv
@@ -18,15 +19,20 @@ ln -s "$PWD/.venv/bin/okra" ~/.local/bin/okra
 
 The first run downloads the manga-ocr model (~450 MB, to `~/.cache/huggingface`).
 
-Hyprland (Lua config):
+### Bind it to a key
 
-```lua
-hl.bind(mainMod .. " + " .. "O", hl.dsp.exec_cmd("okra"))
-hl.bind(mainMod .. " + " .. "SHIFT" .. " + " .. "O", hl.dsp.exec_cmd("okra snap --popup"))
+okra is just a command — bind `okra` to whatever shortcut you like in your
+compositor's config, and `okra snap --popup` to a second one if you want the
+editable window. For example:
+
+```sh
+# Sway / i3-style config
+bindsym $mod+o exec okra
+bindsym $mod+Shift+o exec okra snap --popup
 ```
 
-Optionally warm the model at login so the first lookup is instant:
-`hl.exec_once("okra serve")` (or whatever your config uses for exec-once).
+Running `okra serve` at login is optional; it loads the model ahead of time so
+the first lookup doesn't pay the ~7 s startup.
 
 ## Usage
 

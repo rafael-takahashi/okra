@@ -1,4 +1,4 @@
-"""Region selection and capture on wlroots compositors (Hyprland) via slurp + grim."""
+"""Region selection and capture on wlroots-based Wayland compositors via slurp + grim."""
 
 import io
 import subprocess

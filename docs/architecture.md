@@ -1,15 +1,10 @@
 # How okra works
 
-Written for whoever opens this repo months from now (probably you) and needs to
-fix something. Start here, not in the code.
-
-## The one-minute version
-
-You press SUPER+J, drag a box around Japanese text, and it lands on your
-clipboard about a second later.
+Run `okra` to, drag a box around Japanese text,
+and it lands on your clipboard about a second later.
 
 ```
-SUPER+J
+your keybind → `okra`
   │
   ├─ slurp ............ you drag a rectangle; it prints "297,702 546x67"
   ├─ grim ............. screenshots exactly that rectangle
@@ -159,9 +154,11 @@ To prove to yourself that a mechanism matters, switch it off and rerun: set
 
 ## Glossary
 
-- **Wayland / Hyprland** — the display system. Programs cannot freely
-  screenshot each other, so capture goes through `grim`/`slurp`, which ask the
-  compositor. X11-era tools (`scrot`, `import`) simply do not work here.
+- **Wayland** — the display system. Programs cannot freely screenshot each
+  other, so capture goes through `grim`/`slurp`, which ask the compositor.
+  X11-era tools (`scrot`, `import`) simply do not work here. Those two talk
+  the wlroots screencopy protocol, which is why okra targets wlroots-based
+  compositors (Sway, Hyprland, river, …) rather than GNOME or KDE.
 - **Otsu threshold** — automatically picks the brightness cutoff separating
   "ink" from "background" instead of hardcoding one.
 - **Morphological gradient** — local brightness change; high at character
