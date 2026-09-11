@@ -93,3 +93,16 @@ the correct text in a matching `.txt`, then iterate on `okra/layout.py` /
 
 `tools/make_samples.py` regenerates the synthetic game-style set.
 Daemon log: `$XDG_RUNTIME_DIR/okra.log`.
+
+## Tests
+
+Unit tests run without the model (the engine is faked), so they are fast:
+
+```sh
+.venv/bin/pip install -e '.[dev]'
+.venv/bin/python -m pytest
+```
+
+Test doubles live in `tests/mocks.py`. `tools/eval.py` is the other half of the
+safety net: it measures recognition quality against `samples/`, which unit tests
+deliberately do not.
