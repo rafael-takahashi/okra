@@ -17,9 +17,9 @@ def popup(text: str) -> str | None:
     """Editable text window; returns the (possibly corrected) text, None if dismissed."""
     if not shutil.which("zenity"):
         return None
-    r = subprocess.run(
+    completed = subprocess.run(
         ["zenity", "--text-info", "--editable", "--title=okra",
          "--width=520", "--height=180", "--ok-label=Copy", "--cancel-label=Close"],
         input=text.encode(), capture_output=True,
     )
-    return r.stdout.decode().strip() if r.returncode == 0 else None
+    return completed.stdout.decode().strip() if completed.returncode == 0 else None

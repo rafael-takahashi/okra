@@ -12,13 +12,13 @@ class Cancelled(Exception):
 
 def select_region() -> str:
     """Let the user drag a rectangle; returns a grim geometry string."""
-    r = subprocess.run(
+    completed = subprocess.run(
         ["slurp", "-d", "-b", "#00000055", "-c", "#e0af68ff", "-w", "2"],
         capture_output=True, text=True,
     )
-    if r.returncode != 0 or not r.stdout.strip():
+    if completed.returncode != 0 or not completed.stdout.strip():
         raise Cancelled()
-    return r.stdout.strip()
+    return completed.stdout.strip()
 
 
 def grab(geometry: str) -> Image.Image:

@@ -20,138 +20,191 @@ from . import server
 RUNS = Path.home() / ".cache" / "okra" / "runs"
 KEEP_RUNS = 200
 
+EXIT_OK = 0
+EXIT_CANCELLED = 1
+EXIT_FAILED = 2
+EXIT_NO_TEXT = 3
+
 
 def new_run_dir() -> Path:
-    d = RUNS / datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:-3]
-    d.mkdir(parents=True)
+    run = RUNS / datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:-3]
+    run.mkdir(parents=True)
     for old in sorted(RUNS.iterdir())[:-KEEP_RUNS]:
         shutil.rmtree(old, ignore_errors=True)
-    return d
+    return run
 
 
 def recognize(image_path: Path, run_dir: Path | None) -> dict:
     if not server.is_running():
         from . import output
+
         output.notify("okra", "Loading OCR model (first run only)…", 2500)
         server.spawn()
-    return server.request({"image": str(image_path), "debug_dir": str(run_dir) if run_dir else None})
+    return server.request({"image": str(image_path),
+                           "debug_dir": str(run_dir) if run_dir else None})
+
+
+def capture_to_run_dir(geometry: str) -> tuple[Path, float]:
+    from . import capture
+
+    image = capture.grab(geometry)
+    run = new_run_dir()
+    image.save(run / "capture.png")
+    return run, time.perf_counter()
+
+
+def has_text(text: str) -> bool:
+    # manga-ocr emits dots/punctuation when there is no text at all
+    return any(char.isalnum() for char in text)
+
+
+def deliver(result: dict, args, run: Path) -> int:
+    """Clipboard + notification (or popup) for a finished recognition."""
+    from . import output
+
+    text = result["text"]
+    print(text)
+    if not has_text(text):
+        output.notify("okra", "No text recognized")
+        return EXIT_NO_TEXT
+    if not result.get("confident", True):
+        # don't put a likely hallucination on the clipboard; show it as a hint
+        output.notify("okra: no confident text", f"best guess: {text}")
+        return EXIT_NO_TEXT
+    if not args.no_copy:
+        output.copy(text)
+    if args.popup:
+        save_correction(output.popup(text), text, run)
+    else:
+        output.notify("okra", text)
+    return EXIT_OK
+
+
+def save_correction(edited: str | None, text: str, run: Path) -> None:
+    if not edited or edited == text:
+        return
+    from . import output
+
+    output.copy(edited)
+    (run / "corrected.txt").write_text(edited)  # ground truth for later tuning
+
+
+def record_run(result: dict, run: Path, geometry: str, timings: dict) -> None:
+    result.setdefault("timings", {}).update(timings)
+    result["geometry"] = geometry
+    (run / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2))
 
 
 def cmd_snap(args) -> int:
     from . import capture, output
 
-    t0 = time.perf_counter()
+    started = time.perf_counter()
     try:
-        geom = args.geometry or capture.select_region()
+        geometry = args.geometry or capture.select_region()
     except capture.Cancelled:
-        return 1
-    t_sel = time.perf_counter()
-    img = capture.grab(geom)
-    run = new_run_dir()
-    img.save(run / "capture.png")
-    t_cap = time.perf_counter()
-
-    res = recognize(run / "capture.png", run)
-    t_ocr = time.perf_counter()
-    res.setdefault("timings", {}).update(
-        {"select": round(t_sel - t0, 3), "capture": round(t_cap - t_sel, 3),
-         "total_after_select": round(t_ocr - t_sel, 3)})
-    res["geometry"] = geom
-    (run / "result.json").write_text(json.dumps(res, ensure_ascii=False, indent=2))
-
-    if "error" in res:
-        output.notify("okra: OCR failed", res["error"])
-        print(res["error"], file=sys.stderr)
-        return 2
-    text = res["text"]
-    print(text)
-    # manga-ocr emits dots/punctuation when there is no text at all
-    if not any(ch.isalnum() for ch in text):
-        output.notify("okra", "No text recognized")
-        return 3
-    if not res.get("confident", True):
-        # don't put a likely hallucination on the clipboard; show it as a hint
-        output.notify("okra: no confident text", f"best guess: {text}")
-        return 3
-    if not args.no_copy:
-        output.copy(text)
-    if args.popup:
-        edited = output.popup(text)
-        if edited and edited != text:
-            output.copy(edited)
-            (run / "corrected.txt").write_text(edited)  # ground truth for later tuning
-    else:
-        output.notify("okra", text)
-    return 0
+        return EXIT_CANCELLED
+    selected = time.perf_counter()
+    run, captured = capture_to_run_dir(geometry)
+    result = recognize(run / "capture.png", run)
+    record_run(result, run, geometry,
+               {"select": round(selected - started, 3),
+                "capture": round(captured - selected, 3),
+                "total_after_select": round(time.perf_counter() - selected, 3)})
+    if "error" in result:
+        output.notify("okra: OCR failed", result["error"])
+        print(result["error"], file=sys.stderr)
+        return EXIT_FAILED
+    return deliver(result, args, run)
 
 
-def cmd_file(args) -> int:
+def print_candidates(path: str, result: dict, with_tesseract: bool) -> None:
     from PIL import Image
 
     from .ocr import tesseract
 
-    for p in args.images:
+    flag = "" if result.get("confident", True) else "  (LOW CONFIDENCE)"
+    print(f"{path}\n  => {result['text']}{flag}   [{result['variant']}, {result['timings']}]")
+    for candidate in result["candidates"]:
+        print(f"     {candidate['variant']:>10} {candidate['score']:8.3f}  {candidate['text']}")
+    if with_tesseract:
+        print(f"     {'tesseract':>10} {'':8}  {tesseract(Image.open(path))}")
+
+
+def cmd_file(args) -> int:
+    for path in args.images:
         run = new_run_dir() if args.debug else None
-        res = recognize(Path(p).resolve(), run)
-        if "error" in res:
-            print(f"{p}: ERROR {res['error']}")
+        result = recognize(Path(path).resolve(), run)
+        if "error" in result:
+            print(f"{path}: ERROR {result['error']}")
             continue
-        flag = "" if res.get("confident", True) else "  (LOW CONFIDENCE)"
-        print(f"{p}\n  => {res['text']}{flag}   [{res['variant']}, {res['timings']}]")
-        for c in res["candidates"]:
-            print(f"     {c['variant']:>10} {c['score']:8.3f}  {c['text']}")
-        if args.tesseract:
-            print(f"     {'tesseract':>10} {'':8}  {tesseract(Image.open(p))}")
+        print_candidates(path, result, args.tesseract)
         if run:
             print(f"  debug: {run}")
-    return 0
+    return EXIT_OK
 
 
 def cmd_last(args) -> int:
     runs = sorted(RUNS.iterdir()) if RUNS.exists() else []
     if not runs:
         print("no runs yet")
-        return 1
+        return EXIT_CANCELLED
     last = runs[-1]
     print(last)
-    res = last / "result.json"
-    if res.exists():
-        print(res.read_text())
-    return 0
+    result = last / "result.json"
+    if result.exists():
+        print(result.read_text())
+    return EXIT_OK
+
+
+def cmd_serve(args) -> int:
+    server.serve()
+    return EXIT_OK
 
 
 def cmd_stop(args) -> int:
     if server.is_running():
         server.request({"cmd": "stop"})
-    return 0
+    return EXIT_OK
 
 
-def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="okra", description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = ap.add_subparsers(dest="cmd")
-    s = sub.add_parser("snap", help="select a screen region and OCR it (default)")
-    s.add_argument("--popup", action="store_true", help="show an editable result window")
-    s.add_argument("--no-copy", action="store_true", help="don't touch the clipboard")
-    s.add_argument("--geometry", metavar="'X,Y WxH'",
-                   help="capture this region instead of asking (grim/slurp format)")
-    f = sub.add_parser("file", help="OCR image files")
-    f.add_argument("images", nargs="+")
-    f.add_argument("--tesseract", action="store_true", help="also show Tesseract output")
-    f.add_argument("--debug", action="store_true", help="save variants to a run dir")
+def add_snap_parser(sub) -> argparse.ArgumentParser:
+    snap = sub.add_parser("snap", help="select a screen region and OCR it (default)")
+    snap.add_argument("--popup", action="store_true", help="show an editable result window")
+    snap.add_argument("--no-copy", action="store_true", help="don't touch the clipboard")
+    snap.add_argument("--geometry", metavar="'X,Y WxH'",
+                      help="capture this region instead of asking (grim/slurp format)")
+    return snap
+
+
+def add_file_parser(sub) -> None:
+    files = sub.add_parser("file", help="OCR image files")
+    files.add_argument("images", nargs="+")
+    files.add_argument("--tesseract", action="store_true", help="also show Tesseract output")
+    files.add_argument("--debug", action="store_true", help="save variants to a run dir")
+
+
+def build_parser() -> tuple[argparse.ArgumentParser, argparse.ArgumentParser]:
+    """Returns (top-level parser, snap parser); snap doubles as the default command."""
+    parser = argparse.ArgumentParser(prog="okra", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="cmd")
+    snap = add_snap_parser(sub)
+    add_file_parser(sub)
     sub.add_parser("last", help="show the most recent run")
     sub.add_parser("serve", help="run the OCR daemon in the foreground")
     sub.add_parser("stop", help="stop the OCR daemon")
+    return parser, snap
 
-    args = ap.parse_args(argv)
+
+COMMANDS = {"file": cmd_file, "last": cmd_last, "serve": cmd_serve, "stop": cmd_stop}
+
+
+def main(argv=None) -> int:
+    parser, snap = build_parser()
+    args = parser.parse_args(argv)
     if args.cmd in (None, "snap"):
-        if args.cmd is None:
-            args = s.parse_args([])
-        return cmd_snap(args)
-    if args.cmd == "serve":
-        server.serve()
-        return 0
-    return {"file": cmd_file, "last": cmd_last, "stop": cmd_stop}[args.cmd](args)
+        return cmd_snap(snap.parse_args([]) if args.cmd is None else args)
+    return COMMANDS[args.cmd](args)
 
 
 if __name__ == "__main__":
