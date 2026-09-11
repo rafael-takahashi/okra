@@ -1,0 +1,16 @@
+[project]
+name = "okra"
+version = "0.1.0"
+description = "Select Japanese text on a Wayland screen, OCR it, copy it."
+requires-python = ">=3.11"
+dependencies = ["manga-ocr", "pillow", "numpy", "opencv-python-headless"]
+
+[project.scripts]
+okra = "okra.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["okra"]
