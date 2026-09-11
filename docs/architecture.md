@@ -20,7 +20,13 @@ your keybind → `okra`
 
 ## The pieces
 
-| file | job | built on |
+The package lives under `src/okra/` (the [src layout][src]: `import okra`
+resolves to the installed package, never to the source tree sitting next to
+the tests). `tests/` and `tools/` sit beside it at the repo root.
+
+[src]: https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/
+
+| file (in `src/okra/`) | job | built on |
 |---|---|---|
 | `cli.py` | the `okra` command, run folders, what the user sees | argparse |
 | `capture.py` | select a region, screenshot it | `slurp`, `grim` |
@@ -28,7 +34,7 @@ your keybind → `okra`
 | `ocr.py` | image → Japanese text, plus a confidence judgement | manga-ocr, PyTorch |
 | `server.py` | keeps the model loaded between captures | Unix socket |
 | `output.py` | clipboard, notification, editable popup | `wl-copy`, `notify-send`, `zenity` |
-| `tools/eval.py` | measures whether a change helped | — |
+| `tools/eval.py` (repo root) | measures whether a change helped | — |
 
 **manga-ocr** is the actual recognizer: a neural model trained on manga, which
 is why it survives stylized fonts, outlines, drop shadows and vertical text

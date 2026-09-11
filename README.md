@@ -65,7 +65,7 @@ fluent Japanese. okra checks whether the candidates *agree* (real text reads
 the same regardless of preprocessing; noise doesn't) plus a log-prob floor.
 Low-confidence results are **not** copied — you get a "no confident text"
 notification showing the guess. Thresholds: `MIN_AGREEMENT`/`MIN_SCORE` in
-`okra/ocr.py`; each run's `agreement` and scores are in `result.json`.
+`src/okra/ocr.py`; each run's `agreement` and scores are in `result.json`.
 
 **Why manga-ocr**: it is trained on manga (stylized fonts, busy backgrounds,
 vertical text) and recognizes a whole crop at once, so there's no fragile
@@ -84,8 +84,8 @@ Every capture is saved to `~/.cache/okra/runs/<timestamp>/`:
 timings, geometry), and `corrected.txt` if you fixed the text in the popup.
 
 To improve recognition, copy a failing `capture.png` into `samples/real/` with
-the correct text in a matching `.txt`, then iterate on `okra/layout.py` /
-`okra/ocr.py` with:
+the correct text in a matching `.txt`, then iterate on `src/okra/layout.py` /
+`src/okra/ocr.py` with:
 
 ```sh
 .venv/bin/python tools/eval.py samples/real samples/synthetic

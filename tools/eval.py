@@ -13,8 +13,7 @@ from pathlib import Path
 
 from PIL import Image
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from okra.ocr import Recognizer, tesseract  # noqa: E402
+from okra.ocr import Recognizer, tesseract
 
 
 def cer(reference: str, hypothesis: str) -> float:
