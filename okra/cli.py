@@ -26,11 +26,32 @@ EXIT_FAILED = 2
 EXIT_NO_TEXT = 3
 
 
-def new_run_dir() -> Path:
-    run = RUNS / datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:-3]
-    run.mkdir(parents=True)
+def prune_runs() -> None:
     for old in sorted(RUNS.iterdir())[:-KEEP_RUNS]:
         shutil.rmtree(old, ignore_errors=True)
+
+
+def next_run_name(existing: list[str], stamp: str) -> str:
+    """A name that sorts after every existing run.
+
+    Runs are pruned by sort order, so a name that does not sort last could be
+    reused after its directory was pruned -- and then pruned again immediately.
+    """
+    newest = max(existing, default="")
+    name = stamp
+    for suffix in range(1, 1000):
+        if name > newest:
+            break
+        name = f"{stamp}-{suffix}"
+    return name
+
+
+def new_run_dir() -> Path:
+    RUNS.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:-3]
+    run = RUNS / next_run_name([p.name for p in RUNS.iterdir()], stamp)
+    run.mkdir()
+    prune_runs()
     return run
 
 
