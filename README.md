@@ -41,10 +41,13 @@ Optionally warm the model at login so the first lookup is instant:
 
 ## How it works
 
+Full write-up: [docs/architecture.md](docs/architecture.md).
+
 ```
 slurp → grim → daemon (model stays loaded, Unix socket)
                  ├─ layout.py  find strokes (morph. gradient + Otsu), drop frames,
-                 │             crop tightly, split horizontal text into lines
+                 │             crop tightly, split into lines, then cut wide
+                 │             lines into chunks (224x224 input, see docs)
                  ├─ ocr.py     per line × preprocessing variant (gray, contrast)
                  │             + an uncropped fallback, all decoded in one batch
                  └─ pick the candidate with the best mean log-prob
