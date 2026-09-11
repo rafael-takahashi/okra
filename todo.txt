@@ -1,0 +1,46 @@
+okra -- shipping checklist
+==========================
+
+The code is ~30 KB; the tail is ~2 GB (776 MB torch + 848 MB model cache).
+Whoever pays that tail decides the channel, so these come before any release.
+
+Blocking
+--------
+[ ] LICENSE at the root. Without one nobody else may legally use okra, so it
+    blocks every channel below. MIT unless you want otherwise. DECISION NEEDED.
+
+Make it releasable
+------------------
+[ ] pyproject metadata: license, readme, project URLs, classifiers.
+[ ] Dependency lower bounds. manga-ocr pulls torch + transformers unpinned; a
+    transformers release will eventually break the generate() call that
+    ocr.sequence_scores depends on.
+[ ] `okra doctor`: check grim, slurp, wl-copy, notify-send are present and warn
+    when the compositor is not wlroots-based. Today a missing slurp is a
+    traceback.
+[ ] `okra fetch-model`: pull the 450 MB model at install time instead of inside
+    the user's first capture.
+[ ] `okra --version`, so bug reports say which build.
+[ ] CI (GitHub Actions) running pytest on push. The suite is hermetic -- no
+    torch, no Wayland, under a second -- so this is nearly free.
+[ ] Optional: systemd user unit for `okra serve`, to drop the ~7 s first-press
+    delay after login.
+
+Distribution
+------------
+[ ] PKGBUILD for an AUR `okra-git`. The only channel that fixes the tail: it
+    declares grim/slurp/wl-clipboard/libnotify as real pacman dependencies and
+    uses system python-pytorch + python-opencv instead of bundling a private
+    776 MB torch. Install it locally from the AUR before publishing -- that is
+    the real test of the packaging.
+[ ] Decide on PyPI later, and only if someone asks. It fixes neither the system
+    binaries nor the torch index, and invites reports from GNOME/KDE users that
+    grim/slurp cannot serve. Check whether the name `okra` is free first.
+[ ] Flatpak: rejected. Sandboxed screenshots go through the desktop portal,
+    which would mean rewriting capture.py away from grim/slurp entirely.
+
+Not shipping work
+-----------------
+samples/ tunes okra's own pipeline (cropping, chunking, variants, confidence
+thresholds), never the model -- manga-ocr's weights are frozen and are a fixed
+asset to download, not something versioned with this code.
