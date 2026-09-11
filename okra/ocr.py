@@ -163,7 +163,7 @@ class Recognizer:
     def run(self, img: Image.Image, debug_dir: str | None = None) -> Result:
         t0 = time.perf_counter()
         _, lines = layout.segment(img)
-        regions = [layout.crop(img, box) for box in lines] or [img]
+        regions = [c for box in lines for c in layout.chunks(layout.crop(img, box))] or [img]
 
         # jobs: (candidate name, image); candidates with several lines are joined
         jobs = [(n, fn(r)) for n, fn in self.variants.items() for r in regions]

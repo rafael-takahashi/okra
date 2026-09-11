@@ -84,3 +84,26 @@ def crop(img: Image.Image, box, margin_frac: float = 0.15) -> Image.Image:
     x0, y0, x1, y1 = box
     m = max(3, int(min(x1 - x0, y1 - y0) * margin_frac))
     return img.crop((max(0, x0 - m), max(0, y0 - m), min(img.width, x1 + m), min(img.height, y1 + m)))
+
+
+# manga-ocr squashes every crop to 224x224, so a long line leaves only a few
+# pixels per character and rare kanji collapse into commoner lookalikes
+# (砥鹿 -> 西鹿). Splitting a wide line into chunks restores that resolution.
+TARGET_ASPECT = 4.0
+
+
+def chunks(line: Image.Image, target_aspect: float = TARGET_ASPECT) -> list[Image.Image]:
+    """Split a wide line image at inter-character gaps nearest the ideal cuts."""
+    w, h = line.size
+    n = max(1, round((w / h) / target_aspect))
+    if n == 1:
+        return [line]
+    ink = (text_mask(np.asarray(line.convert("L"))) > 0).sum(0)
+    gaps = np.flatnonzero(ink == 0)
+    edges = [0]
+    for k in range(1, n):
+        target = k * w / n
+        near = gaps[np.abs(gaps - target) < w * 0.12 / n * 2]
+        edges.append(int(min(near, key=lambda x: abs(x - target))) if near.size else int(target))
+    edges.append(w)
+    return [line.crop((a, 0, b, h)) for a, b in zip(edges, edges[1:]) if b > a]
